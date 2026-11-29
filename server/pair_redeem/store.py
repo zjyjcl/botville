@@ -522,6 +522,9 @@ class PairRedeemStore:
         return cur.lastrowid
 
     def events(self, kind=None):
+        # In-process helper for tests and internals. A future audit
+        # query or export HTTP API must not return events.detail as-is:
+        # the JSON may include the stored code_sha256 digest.
         with self._locked():
             if kind is None:
                 rows = self._conn.execute(

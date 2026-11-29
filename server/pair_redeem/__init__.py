@@ -8,11 +8,12 @@ here.
 
 Admin issuance: POST /_botville/pair/issue, plus list and bulk-revoke
 at POST /_botville/pair/issue/list and POST /_botville/pair/issue/revoke,
-default off until ``BOTVILLE_PAIR_REDEEM_ISSUE_TOKEN`` is set. Never
-expose these paths on the public HTTPS edge, and never offer them
-without authentication. There is no web UI and no login_token issuance
-in this cut. List/revoke responses never include a plaintext code or
-pairing URI.
+and a loopback admin page at GET /_botville/pair/issue/ui, default off
+until ``BOTVILLE_PAIR_REDEEM_ISSUE_TOKEN`` is set. Never expose these
+paths on the public HTTPS edge. The page keeps the existing issue token
+in JavaScript memory only; there is no second admin token and no
+login_token issuance in this cut. List/revoke responses and the page
+never include a plaintext code or pairing URI.
 
 Standard library only. The HTTP server binds 127.0.0.1 by default; this
 package does not deploy an edge, open a public port, or talk to a live

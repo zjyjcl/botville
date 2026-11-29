@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>签发记录</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f0f2f5; color: #333;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC",
+          "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    background: #fff; border-bottom: 1px solid #e7e7e7;
+    padding: 12px 20px; display: flex; align-items: baseline; gap: 16px;
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  header .note { color: #888; font-size: 12px; }
+  main { padding: 16px 20px 32px; }
+  .panel {
+    background: #fff; border: 1px solid #e7e7e7; border-radius: 4px;
+    padding: 12px 16px; margin-bottom: 12px;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  label { color: #666; }
+  input[type=password], input[type=text], select {
+    height: 30px; border: 1px solid #d9d9d9; border-radius: 2px;
+    padding: 0 8px; font: inherit; background: #fff; min-width: 160px;
+  }
+  input[type=password] { min-width: 280px; }
+  button {
+    height: 30px; padding: 0 12px; border: 1px solid #d9d9d9;
+    border-radius: 2px; background: #fff; font: inherit; cursor: pointer;
+  }
+  button.primary { background: #07c160; border-color: #07c160; color: #fff; }
+  button.danger { background: #fa5151; border-color: #fa5151; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .msg { min-height: 18px; color: #666; margin-top: 8px; white-space: pre-wrap; }
+  .msg.err { color: #fa5151; }
+  .table-wrap { overflow: auto; background: #fff; border: 1px solid #e7e7e7; }
+  table { border-collapse: collapse; width: 100%; min-width: 1280px; }
+  th, td {
+    border-bottom: 1px solid #f0f0f0; padding: 8px 10px;
+    text-align: left; vertical-align: top; font-size: 12px;
+    word-break: break-all;
+  }
+  th { background: #fafafa; color: #666; font-weight: 600; white-space: nowrap; }
+  tr:hover td { background: #f5f7fa; }
+  .tag {
+    display: inline-block; padding: 0 6px; border-radius: 2px;
+    font-size: 12px; line-height: 18px;
+  }
+  .tag-unused { background: #e8f9ef; color: #07c160; }
+  .tag-used { background: #f2f2f2; color: #666; }
+  .tag-revoked { background: #ffecec; color: #fa5151; }
+  .tag-yes { background: #fff3e8; color: #d48806; }
+  .tag-no { background: #f2f2f2; color: #888; }
+  .pager { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .empty { padding: 32px; text-align: center; color: #888; }
+</style>
+</head>
+<body>
+<header>
+  <h1>签发记录</h1>
+  <div class="note">仅本机 loopback 可用。令牌只留在本页内存，关闭标签即失效。不展示兑换码或配对链接。</div>
+</header>
+<main>
+  <div class="panel">
+    <div class="row">
+      <label for="token">管理令牌</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false">
+      <button type="button" class="primary" id="use-token">使用</button>
+      <button type="button" id="clear-token">清除</button>
+    </div>
+    <div class="msg" id="auth-msg">请先粘贴令牌再筛选或作废。令牌不会写入本页源码或地址栏。</div>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <label for="status">status</label>
+      <select id="status">
+        <option value="">全部</option>
+        <option value="unused">unused</option>
+        <option value="used">used</option>
+        <option value="revoked">revoked</option>
+      </select>
+      <label for="hs">hs</label>
+      <input id="hs" type="text" placeholder="https://hs.example.org" autocomplete="off">
+      <label for="expired">expired</label>
+      <select id="expired">
+        <option value="">全部</option>
+        <option value="true">true</option>
+        <option value="false">false</option>
+      </select>
+      <button type="button" class="primary" id="apply">筛选</button>
+      <button type="button" class="danger" id="revoke">作废所选</button>
+    </div>
+    <div class="msg" id="list-msg"></div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th><input type="checkbox" id="check-all"></th>
+          <th>id</th>
+          <th>hs</th>
+          <th>gw</th>
+          <th>fp</th>
+          <th>exp</th>
+          <th>status</th>
+          <th>auth_type</th>
+          <th>issued_at</th>
+          <th>used_at</th>
+          <th>revoked_at</th>
+          <th>device_display_name</th>
+          <th>expired</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="13" class="empty">尚未加载</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="pager">
+    <button type="button" id="prev" disabled>上一页</button>
+    <button type="button" id="next" disabled>下一页</button>
+  </div>
+</main>
+<script>
+(function () {
+  var LIST_PATH = "/_botville/pair/issue/list";
+  var REVOKE_PATH = "/_botville/pair/issue/revoke";
+  var COLUMNS = ["id", "hs", "gw", "fp", "exp", "status", "auth_type",
+    "issued_at", "used_at", "revoked_at", "device_display_name", "expired"];
+  var token = null;
+  var items = [];
+  var cursorStack = [null];
+  var nextAfterId = null;
+
+  function $(id) { return document.getElementById(id); }
+
+  function setMsg(id, text, isErr) {
+    var el = $(id);
+    el.textContent = text || "";
+    el.className = isErr ? "msg err" : "msg";
+  }
+
+  function currentFilters() {
+    var body = {};
+    var status = $("status").value;
+    if (status) body.status = status;
+    var hs = $("hs").value.trim();
+    if (hs) body.hs = hs;
+    var expired = $("expired").value;
+    if (expired === "true") body.expired = true;
+    if (expired === "false") body.expired = false;
+    body.limit = 50;
+    return body;
+  }
+
+  function formatNumber(value) {
+    if (value == null || value === "") return "";
+    return String(value);
+  }
+
+  function formatTime(value) {
+    if (value == null || value === "") return "";
+    var n = Number(value);
+    if (!isFinite(n)) return String(value);
+    var iso = new Date(n * 1000).toISOString();
+    return String(value) + " (" + iso + ")";
+  }
+
+  function tag(text, cls) {
+    var span = document.createElement("span");
+    span.className = "tag " + cls;
+    span.textContent = text;
+    return span;
+  }
+
+  function renderRows(rows) {
+    var tbody = $("rows");
+    tbody.textContent = "";
+    if (!rows.length) {
+      var empty = document.createElement("tr");
+      var td = document.createElement("td");
+      td.colSpan = 13;
+      td.className = "empty";
+      td.textContent = "没有符合条件的记录";
+      empty.appendChild(td);
+      tbody.appendChild(empty);
+      $("check-all").checked = false;
+      return;
+    }
+    rows.forEach(function (row) {
+      var tr = document.createElement("tr");
+      var checkTd = document.createElement("td");
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      box.setAttribute("data-id", String(row.id));
+      checkTd.appendChild(box);
+      tr.appendChild(checkTd);
+      COLUMNS.forEach(function (key) {
+        var td = document.createElement("td");
+        var value = row[key];
+        if (key === "status") {
+          td.appendChild(tag(String(value), "tag-" + String(value)));
+        } else if (key === "expired") {
+          td.appendChild(tag(value ? "true" : "false", value ? "tag-yes" : "tag-no"));
+        } else if (key === "exp" || key === "issued_at" || key === "used_at" || key === "revoked_at") {
+          td.textContent = formatTime(value);
+        } else {
+          td.textContent = formatNumber(value);
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    $("check-all").checked = false;
+  }
+
+  function selectedIds() {
+    var ids = [];
+    var boxes = $("rows").querySelectorAll("input[type=checkbox][data-id]");
+    boxes.forEach(function (box) {
+      if (box.checked) ids.push(parseInt(box.getAttribute("data-id"), 10));
+    });
+    return ids;
+  }
+
+  function api(path, body) {
+    if (!token) {
+      return Promise.reject(new Error("missing-token"));
+    }
+    return fetch(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      credentials: "omit"
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        return { status: res.status, data: data };
+      }, function () {
+        return { status: res.status, data: {} };
+      });
+    });
+  }
+
+  function errorText(status, data) {
+    if (status === 401) return "令牌无效或缺失。";
+    if (status === 429) {
+      var wait = data && data.retry_after_ms != null ? data.retry_after_ms : "";
+      return "请求过于频繁" + (wait !== "" ? "（retry_after_ms=" + wait + "）" : "") + "。";
+    }
+    if (data && data.error) return String(data.error);
+    return "请求失败（" + status + "）。";
+  }
+
+  function loadList(afterId, pushCursor) {
+    if (!token) {
+      setMsg("list-msg", "请先使用令牌。", true);
+      return;
+    }
+    var body = currentFilters();
+    if (afterId != null) body.after_id = afterId;
+    setMsg("list-msg", "加载中…", false);
+    api(LIST_PATH, body).then(function (result) {
+      if (result.status !== 200) {
+        setMsg("list-msg", errorText(result.status, result.data), true);
+        return;
+      }
+      items = result.data.items || [];
+      nextAfterId = result.data.next_after_id == null ? null : result.data.next_after_id;
+      if (pushCursor && afterId != null) cursorStack.push(afterId);
+      renderRows(items);
+      $("prev").disabled = cursorStack.length <= 1;
+      $("next").disabled = nextAfterId == null;
+      setMsg("list-msg", "共 " + items.length + " 条。", false);
+    }).catch(function () {
+      setMsg("list-msg", "无法连接本机管理接口。", true);
+    });
+  }
+
+  $("use-token").addEventListener("click", function () {
+    var value = $("token").value;
+    $("token").value = "";
+    if (!value) {
+      token = null;
+      setMsg("auth-msg", "请输入令牌。", true);
+      return;
+    }
+    token = value;
+    setMsg("auth-msg", "令牌已留在本页内存，输入框已清空。关闭本页即失效。", false);
+    cursorStack = [null];
+    loadList(null, false);
+  });
+
+  $("clear-token").addEventListener("click", function () {
+    token = null;
+    $("token").value = "";
+    items = [];
+    nextAfterId = null;
+    cursorStack = [null];
+    renderRows([]);
+    $("prev").disabled = true;
+    $("next").disabled = true;
+    setMsg("auth-msg", "已从内存清除令牌。", false);
+    setMsg("list-msg", "", false);
+  });
+
+  $("apply").addEventListener("click", function () {
+    cursorStack = [null];
+    loadList(null, false);
+  });
+
+  $("next").addEventListener("click", function () {
+    if (nextAfterId == null) return;
+    loadList(nextAfterId, true);
+  });
+
+  $("prev").addEventListener("click", function () {
+    if (cursorStack.length <= 1) return;
+    cursorStack.pop();
+    var prev = cursorStack[cursorStack.length - 1];
+    loadList(prev, false);
+  });
+
+  $("check-all").addEventListener("change", function () {
+    var on = $("check-all").checked;
+    $("rows").querySelectorAll("input[type=checkbox][data-id]").forEach(function (box) {
+      box.checked = on;
+    });
+  });
+
+  $("revoke").addEventListener("click", function () {
+    if (!token) {
+      setMsg("list-msg", "请先使用令牌。", true);
+      return;
+    }
+    var ids = selectedIds();
+    if (!ids.length) {
+      setMsg("list-msg", "请先勾选要作废的记录。", true);
+      return;
+    }
+    if (!window.confirm("作废选中的 " + ids.length + " 条未使用记录？已兑换的记录不会被作废。")) {
+      return;
+    }
+    api(REVOKE_PATH, { ids: ids }).then(function (result) {
+      if (result.status !== 200) {
+        setMsg("list-msg", errorText(result.status, result.data), true);
+        return;
+      }
+      var lines = (result.data.results || []).map(function (row) {
+        return String(row.id) + ": " + String(row.result);
+      });
+      setMsg("list-msg", lines.join("\n") || "已提交作废。", false);
+      loadList(cursorStack[cursorStack.length - 1], false);
+    }).catch(function () {
+      setMsg("list-msg", "无法连接本机管理接口。", true);
+    });
+  });
+})();
+</script>
+</body>
+</html>

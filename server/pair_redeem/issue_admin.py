@@ -7,23 +7,33 @@ token, and sent as Authorization: Bearer. These paths must never be
 added to the public HTTPS edge allowlist.
 
 The frozen App contract (pairing-qr.md §8 / pairing-redeem.openapi.yaml)
-does not yet define a management-page API. This module documents the
-minimal HTTP convention for this cut, in the same style as the issue
-route: JSON object bodies, no query string, Bearer auth, and
-{"error": "..."} on 400/401. List and revoke responses never include a
-plaintext code, a pairing URI, or code_sha256.
+does not define a management-page API. This module holds the minimal
+HTTP convention for list/revoke and the loopback admin page, in the
+same style as the issue route: JSON object bodies, no query string,
+Bearer auth, and {"error": "..."} on 400/401. A 429 reuses the redeem
+rate-limit body (errcode plus retry_after_ms). List and revoke
+responses never include a plaintext code, a pairing URI, or code_sha256.
 
-This cut does not add a web UI, a second admin token, a one-time short
-TTL management token, or login_token issuance.
+The admin page (GET /_botville/pair/issue/ui) is default-off, served
+only by this process (official bind is loopback), and must never be
+added to the public HTTPS edge allowlist. The operator pastes the
+existing issue token once; it stays in page memory and is sent as
+Authorization: Bearer. No second admin token and no short-TTL session.
+
+Future audit query or export APIs must not return events.detail as-is:
+those rows may include the stored code_sha256 digest.
 """
 
 import json
+from pathlib import Path
 
 from .issue import IssueError
 from .store import ALLOWED_STATUS, require_https_url
 
 ISSUE_LIST_PATH = "/_botville/pair/issue/list"
 ISSUE_REVOKE_PATH = "/_botville/pair/issue/revoke"
+ISSUE_UI_PATH = "/_botville/pair/issue/ui"
+_UI_FILE = Path(__file__).resolve().parent / "static" / "issue_ui.html"
 
 LIST_FIELDS = frozenset({"status", "hs", "expired", "limit", "after_id"})
 REVOKE_FIELDS = frozenset({"ids"})
@@ -165,3 +175,16 @@ def public_list_payload(rows, limit, now):
     if len(items) == limit and items:
         payload["next_after_id"] = items[-1]["id"]
     return payload
+
+
+def issue_ui_html():
+    """Return the loopback admin page as bytes. Contains no token."""
+    data = _UI_FILE.read_bytes()
+    # Belt: the page must never ship a secret, a pairing URI, or a digest
+    # field name that would tempt a later audit export to echo events.detail.
+    lowered = data.lower()
+    for needle in (b"localstorage", b"sessionstorage", b"document.cookie",
+                   b"code_sha256", b"botville://pair"):
+        if needle in lowered:
+            raise ValueError("issue ui contains a forbidden substring")
+    return data
