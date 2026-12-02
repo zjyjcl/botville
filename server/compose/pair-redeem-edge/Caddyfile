@@ -12,8 +12,9 @@
 #
 # Examples use localhost or example.org only. Real domains, Cloudflare
 # settings, and production certificates do not belong in this repository.
-# Issuance and its admin list/revoke routes (POST /_botville/pair/issue,
-# /_botville/pair/issue/list, /_botville/pair/issue/revoke) exist on
+# Issuance, its admin list/revoke routes, and the loopback admin page
+# (POST /_botville/pair/issue, /_botville/pair/issue/list,
+# /_botville/pair/issue/revoke, GET /_botville/pair/issue/ui) exist on
 # pair-redeem but are default off and must never be added to this
 # allowlist or offered without authentication.
 {

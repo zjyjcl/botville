@@ -39,12 +39,15 @@ from .issue import (
 from .issue_admin import (
     ISSUE_LIST_PATH,
     ISSUE_REVOKE_PATH,
+    ISSUE_UI_PATH,
+    issue_ui_html,
     parse_list_request,
     parse_revoke_request,
     public_list_payload,
 )
 
-ISSUE_ADMIN_PATHS = frozenset({ISSUE_PATH, ISSUE_LIST_PATH, ISSUE_REVOKE_PATH})
+ISSUE_ADMIN_API_PATHS = frozenset({ISSUE_PATH, ISSUE_LIST_PATH, ISSUE_REVOKE_PATH})
+ISSUE_ADMIN_PATHS = frozenset(ISSUE_ADMIN_API_PATHS | {ISSUE_UI_PATH})
 from .store import (
     CODE_ALPHABET,
     PairRedeemStore,
@@ -1109,7 +1112,7 @@ def _handler_for(app):
             path = (getattr(self, "path", "") or "").split("?", 1)[0]
             endpoint = path if path in (
                 REDEEM_PATH, ISSUE_PATH, ISSUE_LIST_PATH,
-                ISSUE_REVOKE_PATH, "/health") else "<unknown>"
+                ISSUE_REVOKE_PATH, ISSUE_UI_PATH, "/health") else "<unknown>"
             try:
                 status = int(code)
             except (TypeError, ValueError):
@@ -1233,7 +1236,14 @@ def _handler_for(app):
 
         def do_POST(self):
             path = self.path.split("?", 1)[0]
-            if path in ISSUE_ADMIN_PATHS:
+            if path == ISSUE_UI_PATH:
+                self._close_unread()
+                if not app.config.issue_token:
+                    self.send_error(404)
+                    return
+                self.send_error(405)
+                return
+            if path in ISSUE_ADMIN_API_PATHS:
                 self._do_issue_admin(path)
                 return
             if path != REDEEM_PATH:
@@ -1416,9 +1426,36 @@ def _handler_for(app):
                 log.exception("pair_redeem issue handler failed")
                 self._send_json(503, {"error": "temporarily unavailable"})
 
+        def _send_issue_ui(self):
+            raw = issue_ui_html()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; "
+                "script-src 'unsafe-inline'; connect-src 'self'; "
+                "form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+            )
+            self.end_headers()
+            self.wfile.write(raw)
+
         def do_GET(self):
             path = self.path.split("?", 1)[0]
-            if path in ISSUE_ADMIN_PATHS:
+            if path == ISSUE_UI_PATH:
+                if not app.config.issue_token:
+                    self.send_error(404)
+                    return
+                try:
+                    self._send_issue_ui()
+                except Exception:
+                    log.exception("pair_redeem issue ui failed")
+                    self.send_error(500)
+                return
+            if path in ISSUE_ADMIN_API_PATHS:
                 if not app.config.issue_token:
                     self.send_error(404)
                     return

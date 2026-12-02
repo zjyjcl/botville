@@ -91,6 +91,7 @@ DENIED_PATHS = (
     "/_botville/pair/issue",
     "/_botville/pair/issue/list",
     "/_botville/pair/issue/revoke",
+    "/_botville/pair/issue/ui",
     "/health/extra",
     "/_synapse/admin/v1/register",
     "/_synapse/admin/v1/registration_tokens/new",

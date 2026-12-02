@@ -152,6 +152,7 @@ class PairRedeemEdgeCaddyfileTests(unittest.TestCase):
         self.assertNotIn("/_botville/pair/issue", active)
         self.assertNotIn("/_botville/pair/issue/list", active)
         self.assertNotIn("/_botville/pair/issue/revoke", active)
+        self.assertNotIn("/_botville/pair/issue/ui", active)
         self.assertIn(
             r"@public path_regexp ^/(?:_botville/pair/redeem|health)$",
             active)
