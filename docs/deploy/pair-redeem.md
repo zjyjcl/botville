@@ -13,7 +13,7 @@
 3. 启动：`make up HS=synapse PAIR_REDEEM=1`。宿主机端口只绑 `127.0.0.1:${BOTVILLE_PAIR_REDEEM_PORT:-8092}`。
 4. 本服务不打开联邦配对入站，也不打开 relations 跨服桥。
 
-首版只支持 Synapse + `registration_token`（新账号）。可选管理签发见下文，默认关闭。`login_token`、管理 Web UI、一次性管理 token、面向公网的完整 edge（homeserver / 网关 / Cloudflare）、8845 实装都还没有。可选 HTTPS edge 见下一节，默认关闭。
+首版只支持 Synapse + `registration_token`（新账号）。可选管理签发与 loopback 管理页见下文，均默认关闭。`login_token`、一次性管理 token、面向公网的完整 edge（homeserver / 网关 / Cloudflare）、8845 实装都还没有。可选 HTTPS edge 见下一节，默认关闭。
 
 ## 隔离环境测试
 

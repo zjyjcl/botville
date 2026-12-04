@@ -8,9 +8,9 @@ never be added to the public HTTPS edge allowlist, and it must
 never issue without authentication.
 
 First cut: registration_token only (pairing-qr.md §11 B4). No
-login_token, no web UI, and no one-time CLI bootstrap token.
-List/filter/bulk-revoke live in issue_admin.py and reuse this
-token. Those other items stay later work.
+login_token, and no one-time CLI bootstrap token. The loopback
+admin page and list/filter/bulk-revoke live in issue_admin.py
+and reuse this token. Those other items stay later work.
 
 Plaintext code appears once, in the returned URI. Logs and audit
 rows store sha256(code) only.
